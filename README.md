@@ -41,6 +41,18 @@ newman run collections/petstore-collection.json `
 
 Override the base URL if needed: `--env-var baseUrl=https://example.com/api/v3`
 
+## CI and reports
+
+`.github/workflows/newman.yml` ("API regression (Newman)") runs the collection with Newman 6 on every push to `main`
+that changes `collections/**` or the workflow, and manually via *Actions → Run workflow*.
+
+- Reporters: `cli`, `json` and [`htmlextra`](https://github.com/DannyDainton/newman-reporter-htmlextra).
+- Artifacts (kept even when assertions fail): `newman-report` (`results/newman-run.json`) and `htmlextra-report` (`index.html`).
+- On `main` the HTML report is published to GitHub Pages by a separate `deploy-pages` job (`actions/deploy-pages`),
+  also when assertions fail: <https://irasemeniukvin.github.io/api-regression/>.
+  One-time setup: *Settings → Pages → Source: GitHub Actions*. Pages for a private repository needs a paid GitHub plan.
+- The workflow job is still marked failed when assertions fail.
+
 ## Layout
 
 ```
