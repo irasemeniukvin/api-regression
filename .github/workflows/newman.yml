@@ -23,15 +23,21 @@ jobs:
         with:
           node-version: 20
 
-      - name: Install Newman
-        run: npm install -g newman@6
+      - name: Install Newman and HTML reporter
+        run: npm install -g newman@6 newman-reporter-htmlextra
 
+      # Do not stop the job on assertion failures: the reports must still be
+      # uploaded and published. The job is failed explicitly in the last step.
       - name: Run collection
+        id: newman
+        continue-on-error: true
         run: |
-          mkdir -p results
+          mkdir -p results reports
           newman run collections/petstore-collection.json \
-            --reporters cli,json \
-            --reporter-json-export results/newman-run.json
+            --reporters cli,json,htmlextra \
+            --reporter-json-export results/newman-run.json \
+            --reporter-htmlextra-export reports/index.html \
+            --reporter-htmlextra-title "Petstore API regression"
 
       - name: Upload JSON report
         if: always()
@@ -40,3 +46,39 @@ jobs:
           name: newman-report
           path: results/newman-run.json
           if-no-files-found: warn
+
+      - name: Upload HTML report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: htmlextra-report
+          path: reports/index.html
+          if-no-files-found: warn
+
+      - name: Package report for GitHub Pages
+        if: always() && github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: reports
+
+      - name: Fail job if assertions failed
+        if: steps.newman.outcome == 'failure'
+        run: |
+          echo "Newman reported failures; see the report artifacts."
+          exit 1
+
+  deploy-pages:
+    # Publish the report on main even when assertions fail.
+    needs: newman
+    if: always() && github.ref == 'refs/heads/main' && needs.newman.result != 'cancelled' && needs.newman.result != 'skipped'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
